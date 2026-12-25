@@ -32,7 +32,7 @@ public final class Main implements ClientModInitializer {
             }
         });
 
-        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> EspRenderer.render());
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(EspRenderer::render);
 
         System.out.println("[Hexven] Initialized. Right Shift opens the ClickGUI.");
     }
