@@ -470,7 +470,7 @@ public final class CombatUtil {
 
     public static float angleTo(ClientPlayerEntity player, Entity target) {
         Vec3d eye = player.getEyePos();
-        Vec3d targetCenter = new Vec3d(target.getX(), target.getY() + target.getHeight() * 0.5, target.getZ());
+        Vec3d targetCenter = target.getPos().add(0, target.getHeight() * 0.5, 0);
         Vec3d diff = targetCenter.subtract(eye);
         if (diff.lengthSquared() < 1e-6) return 0f;
         Vec3d look = player.getRotationVec(1.0f);
@@ -848,8 +848,8 @@ public final class AutoWeapon extends SkywareModule {
             float s = score(client.player.getInventory().getStack(i));
             if (s > bestScore) { bestScore = s; best = i; }
         }
-        if (best >= 0 && client.player.getInventory().getSelectedSlot() != best) {
-            client.player.getInventory().setSelectedSlot(best);
+        if (best >= 0 && client.player.getInventory().selectedSlot != best) {
+            client.player.getInventory().selectedSlot = best;
         }
     }
 
