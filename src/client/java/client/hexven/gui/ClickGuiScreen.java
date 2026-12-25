@@ -1,8 +1,10 @@
 package client.hexven.gui;
 
 import client.hexven.module.EspModule;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
@@ -30,7 +32,6 @@ public final class ClickGuiScreen extends Screen {
         int right = left + PANEL_WIDTH;
         int bottom = top + PANEL_HEIGHT;
 
-        // Compact dark panel with a narrow cyan accent.
         context.fill(left, top, right, bottom, 0xF20B101A);
         context.fill(left, top, right, top + 27, 0xFF111D2B);
         context.fill(left, top, left + 3, bottom, 0xFF22C7D9);
@@ -49,7 +50,6 @@ public final class ClickGuiScreen extends Screen {
 
         context.drawTextWithShadow(textRenderer, Text.literal("ESP"), contentX, top + 39, 0xFFF0F6FC);
         drawToggle(context, contentRight - 37, top + 35, EspModule.isEnabled());
-
         context.drawText(textRenderer, Text.literal("Entity outline"), contentX, top + 58, 0xFF91A3B6, false);
 
         drawOption(context, contentX, top + 80, "Players", EspModule.showsPlayers());
@@ -57,13 +57,9 @@ public final class ClickGuiScreen extends Screen {
         drawOption(context, contentX + 151, top + 80, "Items", EspModule.showsItems());
 
         context.drawText(textRenderer, Text.literal("Radius"), contentX, top + 111, 0xFF91A3B6, false);
-        context.drawTextWithShadow(
-                textRenderer,
+        context.drawTextWithShadow(textRenderer,
                 Text.literal((int) EspModule.getRadius() + " blocks"),
-                contentRight - 76,
-                top + 111,
-                0xFFE4EDF5
-        );
+                contentRight - 76, top + 111, 0xFFE4EDF5);
 
         drawButton(context, contentRight - 76, top + 132, 28, 19, "-");
         drawButton(context, contentRight - 43, top + 132, 28, 19, "+");
@@ -73,8 +69,7 @@ public final class ClickGuiScreen extends Screen {
     }
 
     private void drawToggle(DrawContext context, int x, int y, boolean active) {
-        int color = active ? 0xFF176B73 : 0xFF344253;
-        context.fill(x, y, x + 36, y + 15, color);
+        context.fill(x, y, x + 36, y + 15, active ? 0xFF176B73 : 0xFF344253);
         int knobX = active ? x + 22 : x + 3;
         context.fill(knobX, y + 3, knobX + 11, y + 12, 0xFFEAF7FA);
     }
@@ -87,15 +82,18 @@ public final class ClickGuiScreen extends Screen {
 
     private void drawButton(DrawContext context, int x, int y, int w, int h, String label) {
         context.fill(x, y, x + w, y + h, 0xFF1C2A3A);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal(label), x + w / 2, y + 5, 0xFFEAF4FC);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal(label),
+                x + w / 2, y + 5, 0xFFEAF4FC);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) {
-            return super.mouseClicked(mouseX, mouseY, button);
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() != GLFW.GLFW_MOUSE_BUTTON_1) {
+            return super.mouseClicked(click, doubled);
         }
 
+        double mouseX = click.x();
+        double mouseY = click.y();
         int contentX = left + 91;
         int contentRight = left + PANEL_WIDTH - 12;
 
@@ -103,7 +101,6 @@ public final class ClickGuiScreen extends Screen {
             EspModule.setEnabled(!EspModule.isEnabled());
             return true;
         }
-
         if (inside(mouseX, mouseY, contentX, top + 78, 75, 22)) {
             EspModule.setPlayers(!EspModule.showsPlayers());
             return true;
@@ -116,7 +113,6 @@ public final class ClickGuiScreen extends Screen {
             EspModule.setItems(!EspModule.showsItems());
             return true;
         }
-
         if (inside(mouseX, mouseY, contentRight - 76, top + 132, 28, 20)) {
             EspModule.setRadius(EspModule.getRadius() - 64);
             return true;
@@ -126,7 +122,7 @@ public final class ClickGuiScreen extends Screen {
             return true;
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     private boolean inside(double mouseX, double mouseY, int x, int y, int w, int h) {
@@ -134,12 +130,12 @@ public final class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+    public boolean keyPressed(KeyInput input) {
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE || input.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
             close();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(input);
     }
 
     @Override
