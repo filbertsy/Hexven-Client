@@ -1,6 +1,5 @@
 package client.hexven.module;
 
-import client.hexven.Main;
 import client.hexven.render.EspRenderer;
 import net.minecraft.client.MinecraftClient;
 
@@ -30,7 +29,7 @@ public final class EspModule {
     }
 
     public static void tick(MinecraftClient client) {
-        if (!Main.isAllowed(client) || !enabled) {
+        if (!enabled || client == null || client.world == null || client.player == null) {
             EspRenderer.clear();
             return;
         }
