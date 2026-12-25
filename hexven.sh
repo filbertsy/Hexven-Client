@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hexven.sh — Hexven Client generator
-# Minecraft 1.21.11 · Fabric Loader 0.18.4 · Fabric API 0.141.7+1.21.11
+# Minecraft 1.21.11 · Fabric Loader 0.18.4 · Fabric API 0.141.6+1.21.11
 # Java 21 · Gradle 9.2.1 · Loom 1.14.10
 # 15 combat modules + 15 render modules + framework + mixins
 set -euo pipefail
@@ -71,7 +71,7 @@ org.gradle.configuration-cache.problems=warn
 minecraft_version=1.21.11
 yarn_mappings=1.21.11+build.6
 loader_version=0.18.4
-fabric_version=0.141.7+1.21.11
+fabric_version=0.141.6+1.21.11
 loom_version=1.14.10
 mod_version=0.1.0
 maven_group=dev.hexven
