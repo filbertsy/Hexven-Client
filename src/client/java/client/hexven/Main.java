@@ -36,16 +36,5 @@ public final class Main implements ClientModInitializer {
         });
 
         System.out.println("[Hexven] Initialized. Right Shift opens the ClickGUI.");
-    }
-
-    /**
-     * Deliberately simple client-side singleplayer gate.
-     * This is a convenience restriction, not a security boundary.
-     */
-    public static boolean isAllowed(MinecraftClient client) {
-        return client != null
-                && client.world != null
-                && client.player != null
-                && client.isInSingleplayer();
-    }
+    }    
 }
