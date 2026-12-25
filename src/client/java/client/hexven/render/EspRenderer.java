@@ -56,7 +56,10 @@ public final class EspRenderer {
             hasLines = true;
         }
 
-        if (!hasLines) {\n            buffer.end();\n            return;\n        }
+        if (!hasLines) {
+            buffer.end();
+            return;
+        }
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
