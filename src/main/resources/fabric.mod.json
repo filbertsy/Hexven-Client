@@ -11,7 +11,7 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "client.hexven.HexvenClient"
+      "client.hexven.Main"
     ]
   },
   "depends": {
