@@ -24,20 +24,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
 
       - name: Build Hexven
-        run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon clean build
-          else
-            echo "::error::Gradle wrapper (gradlew) not found. Add the Gradle wrapper and project build files first."
-            exit 1
-          fi
+        run: gradle --no-daemon clean build
 
       - name: Upload built JAR
         uses: actions/upload-artifact@v4
