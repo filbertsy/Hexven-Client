@@ -28,9 +28,7 @@ public final class Main implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (clickGuiKey.wasPressed()) {
-                if (isAllowed(client)) {
-                    client.setScreen(new ClickGuiScreen());
-                }
+                client.setScreen(new ClickGuiScreen());
             }
             EspModule.tick(client);
         });
