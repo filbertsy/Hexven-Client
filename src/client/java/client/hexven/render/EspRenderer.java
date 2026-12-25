@@ -26,7 +26,7 @@ public final class EspRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (!EspModuleState.isReady(client) || context.consumers() == null) return;
 
-        Vec3d camera = context.camera().getCameraPos();
+        Vec3d camera = client.gameRenderer.getCamera().getCameraPos();
         VertexConsumer vertices = context.consumers().getBuffer(RenderLayers.linesTranslucent());
 
         for (Entity entity : client.world.getEntities()) {
