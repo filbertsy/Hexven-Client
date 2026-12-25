@@ -273,7 +273,7 @@ public final class Setting {
         if (v < min) v = min; if (v > max) v = max; floatVal = v;
     }
     public void setInt(int v) {
-        if (v < min) v = min; if (v > max) v = max; intVal = v;
+        intVal = Math.max((int) min, Math.min((int) max, v));
     }
 
     public void adjustDown() {
@@ -470,7 +470,7 @@ public final class CombatUtil {
 
     public static float angleTo(ClientPlayerEntity player, Entity target) {
         Vec3d eye = player.getEyePos();
-        Vec3d targetCenter = target.getPos().add(0, target.getHeight() * 0.5, 0);
+        Vec3d targetCenter = new Vec3d(target.getX(), target.getY() + target.getHeight() * 0.5, target.getZ());
         Vec3d diff = targetCenter.subtract(eye);
         if (diff.lengthSquared() < 1e-6) return 0f;
         Vec3d look = player.getRotationVec(1.0f);
@@ -778,7 +778,8 @@ package dev.hexven.modules.combat;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ArmorItem;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.EquippableComponent;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.SlotActionType;
 
@@ -812,9 +813,9 @@ public final class AutoArmor extends SkywareModule {
         int best = -1, bestScore = -1;
         for (int i = 0; i < 36; i++) {
             ItemStack st = client.player.getInventory().getStack(i);
-            if (!(st.getItem() instanceof ArmorItem a)) continue;
-            if (!a.getSlotType().equals(slot)) continue;
-            int score = a.getProtection();
+            EquippableComponent equippable = st.get(DataComponentTypes.EQUIPPABLE);
+            if (equippable == null || equippable.slot() != slot) continue;
+            int score = st.getMaxDamage();
             if (score > bestScore) { bestScore = score; best = i; }
         }
         return best;
@@ -847,8 +848,8 @@ public final class AutoWeapon extends SkywareModule {
             float s = score(client.player.getInventory().getStack(i));
             if (s > bestScore) { bestScore = s; best = i; }
         }
-        if (best >= 0 && client.player.getInventory().selectedSlot != best) {
-            client.player.getInventory().selectedSlot = best;
+        if (best >= 0 && client.player.getInventory().getSelectedSlot() != best) {
+            client.player.getInventory().setSelectedSlot(best);
         }
     }
 
@@ -890,8 +891,8 @@ public final class AutoRod extends SkywareModule {
         if (target == null) return;
         int rod = findRod(client);
         if (rod < 0) return;
-        if (client.player.getInventory().selectedSlot != rod) {
-            client.player.getInventory().selectedSlot = rod; return;
+        if (client.player.getInventory().getSelectedSlot() != rod) {
+            client.player.getInventory().setSelectedSlot(rod); return;
         }
         if (client.interactionManager != null) {
             client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
@@ -1670,6 +1671,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -1690,7 +1692,7 @@ public final class HexvenClient implements ClientModInitializer {
                 "key.hexven.open_gui",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
-                "category.hexven.general"
+                KeyBinding.Category.create(Identifier.of("hexven", "general"))
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -1720,6 +1722,7 @@ import dev.hexven.modules.ModuleRegistry;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Style;
@@ -1871,7 +1874,10 @@ public final class HexvenClickGui extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(Click click, boolean doubled) {
+        double mouseX = click.x();
+        double mouseY = click.y();
+        int button = click.button();
         int panelWidth = Math.min(650, width - 32);
         int panelHeight = Math.min(410, height - 32);
         int left = (width - panelWidth) / 2;
@@ -1904,7 +1910,7 @@ public final class HexvenClickGui extends Screen {
             }
             rowY += 46;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     @Override
