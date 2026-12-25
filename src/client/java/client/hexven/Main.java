@@ -1,11 +1,11 @@
 package client.hexven;
 
 import client.hexven.gui.ClickGuiScreen;
-import client.hexven.module.EspModule;
+import client.hexven.render.EspRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.Identifier;
@@ -30,9 +30,10 @@ public final class Main implements ClientModInitializer {
             while (clickGuiKey.wasPressed()) {
                 client.setScreen(new ClickGuiScreen());
             }
-            EspModule.tick(client);
         });
 
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> EspRenderer.render());
+
         System.out.println("[Hexven] Initialized. Right Shift opens the ClickGUI.");
-    }    
+    }
 }
