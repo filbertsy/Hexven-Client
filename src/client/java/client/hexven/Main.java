@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public final class Main implements ClientModInitializer {
@@ -15,11 +16,14 @@ public final class Main implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        KeyBinding.Category hexvenCategory =
+                KeyBinding.Category.create(Identifier.of("hexven", "main"));
+
         clickGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.hexven.clickgui",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
-                "category.hexven"
+                hexvenCategory
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -28,7 +32,6 @@ public final class Main implements ClientModInitializer {
                     client.setScreen(new ClickGuiScreen());
                 }
             }
-
             EspModule.tick(client);
         });
 
