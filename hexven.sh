@@ -1741,3 +1741,184 @@ public final class HexvenClickGui extends Screen {
     private static final int WINDOW        = 0xFF0A0F14;
     private static final int SIDEBAR       = 0xFF080B10;
    
+
+    private static final int PANEL         = 0xFF101720;
+    private static final int PANEL_HOVER   = 0xFF182432;
+    private static final int ACCENT        = 0xFF22D3EE;
+    private static final int TEXT          = 0xFFE6F1F5;
+    private static final int MUTED         = 0xFF8296A3;
+
+    private String selectedCategory = "Combat";
+    private int scroll;
+    private boolean closing;
+
+    public HexvenClickGui() {
+        super(Text.literal("Hexven"));
+        List<String> categories = ModuleRegistry.categories();
+        if (!categories.isEmpty()) selectedCategory = categories.get(0);
+    }
+
+    public boolean isClosing() {
+        return closing;
+    }
+
+    public void requestClose() {
+        closing = true;
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (closing) {
+            MinecraftClient.getInstance().setScreen(null);
+            return;
+        }
+
+        context.fill(0, 0, width, height, BACKDROP);
+
+        int panelWidth = Math.min(650, width - 32);
+        int panelHeight = Math.min(410, height - 32);
+        int left = (width - panelWidth) / 2;
+        int top = (height - panelHeight) / 2;
+        int sidebarWidth = 142;
+
+        context.fill(left, top, left + panelWidth, top + panelHeight, WINDOW);
+        context.fill(left, top, left + sidebarWidth, top + panelHeight, SIDEBAR);
+        context.fill(left + sidebarWidth, top, left + sidebarWidth + 2, top + panelHeight, ACCENT);
+
+        context.drawTextWithShadow(textRenderer, Text.literal("HEXVEN"), left + 16, top + 16, ACCENT);
+        context.drawTextWithShadow(textRenderer, Text.literal("CLIENT"), left + 16, top + 30, MUTED);
+
+        int categoryY = top + 62;
+        for (String category : ModuleRegistry.categories()) {
+            boolean selected = category.equals(selectedCategory);
+            int rowTop = categoryY - 5;
+            if (selected) context.fill(left + 8, rowTop, left + sidebarWidth - 8, rowTop + 23, PANEL_HOVER);
+            context.drawTextWithShadow(
+                    textRenderer,
+                    Text.literal(category),
+                    left + 17,
+                    categoryY + 3,
+                    selected ? ACCENT : TEXT
+            );
+            categoryY += 29;
+        }
+
+        int contentLeft = left + sidebarWidth + 20;
+        int contentRight = left + panelWidth - 18;
+        context.drawTextWithShadow(
+                textRenderer,
+                Text.literal(selectedCategory),
+                contentLeft,
+                top + 18,
+                TEXT
+        );
+        context.drawTextWithShadow(
+                textRenderer,
+                Text.literal("LEFT CLICK: TOGGLE  |  RIGHT CLICK: CHANGE SETTING"),
+                contentLeft,
+                top + 34,
+                MUTED
+        );
+
+        List<SkywareModule> modules = ModuleRegistry.byCategory(selectedCategory);
+        context.enableScissor(contentLeft, top + 58, contentRight, top + panelHeight - 14);
+        int rowY = top + 65 - scroll;
+
+        for (SkywareModule module : modules) {
+            int rowBottom = rowY + 39;
+            if (rowBottom >= top + 58 && rowY <= top + panelHeight - 14) {
+                boolean hovered = mouseX >= contentLeft && mouseX <= contentRight
+                        && mouseY >= rowY && mouseY <= rowBottom;
+                context.fill(contentLeft, rowY, contentRight, rowBottom,
+                        hovered ? PANEL_HOVER : PANEL);
+                context.drawTextWithShadow(
+                        textRenderer,
+                        Text.literal(module.name),
+                        contentLeft + 10,
+                        rowY + 7,
+                        TEXT
+                );
+                context.drawTextWithShadow(
+                        textRenderer,
+                        Text.literal(module.isEnabled() ? "ON" : "OFF"),
+                        contentRight - 34,
+                        rowY + 7,
+                        module.isEnabled() ? ACCENT : MUTED
+                );
+
+                if (!module.settings.isEmpty()) {
+                    Setting setting = module.settings.get(0);
+                    context.drawTextWithShadow(
+                            textRenderer,
+                            Text.literal(setting.label + ": " + setting.displayValue()),
+                            contentLeft + 10,
+                            rowY + 22,
+                            MUTED
+                    );
+                }
+            }
+            rowY += 46;
+        }
+        context.disableScissor();
+
+        context.drawTextWithShadow(
+                textRenderer,
+                Text.literal("RIGHT SHIFT  •  CLOSE"),
+                left + 16,
+                top + panelHeight - 18,
+                MUTED
+        );
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        int panelWidth = Math.min(650, width - 32);
+        int panelHeight = Math.min(410, height - 32);
+        int left = (width - panelWidth) / 2;
+        int top = (height - panelHeight) / 2;
+        int sidebarWidth = 142;
+
+        int categoryY = top + 62;
+        for (String category : ModuleRegistry.categories()) {
+            if (mouseX >= left + 8 && mouseX <= left + sidebarWidth - 8
+                    && mouseY >= categoryY - 5 && mouseY <= categoryY + 18) {
+                selectedCategory = category;
+                scroll = 0;
+                return true;
+            }
+            categoryY += 29;
+        }
+
+        int contentLeft = left + sidebarWidth + 20;
+        int contentRight = left + panelWidth - 18;
+        int rowY = top + 65 - scroll;
+        for (SkywareModule module : ModuleRegistry.byCategory(selectedCategory)) {
+            if (mouseX >= contentLeft && mouseX <= contentRight
+                    && mouseY >= rowY && mouseY <= rowY + 39) {
+                if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                    module.toggle();
+                } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && !module.settings.isEmpty()) {
+                    module.settings.get(0).adjustUp();
+                }
+                return true;
+            }
+            rowY += 46;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        int maxRows = ModuleRegistry.byCategory(selectedCategory).size();
+        int visibleRows = Math.max(1, (Math.min(410, height - 32) - 82) / 46);
+        int maxScroll = Math.max(0, (maxRows - visibleRows) * 46);
+        scroll = Math.max(0, Math.min(maxScroll, scroll - (int) (verticalAmount * 46)));
+        return true;
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+}
+FILE
