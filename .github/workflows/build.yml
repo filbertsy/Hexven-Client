@@ -1,14 +1,16 @@
-name: Build Hexven
+name: Build and Release Hexven
 
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -23,22 +25,32 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.2.1'
+          gradle-version: "9.2.1"
 
       - name: Build Hexven
         run: gradle --no-daemon clean build
 
-      - name: Upload built JAR
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Hexven-${{ github.sha }}
+          name: Hexven-${{ github.ref_name }}
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Hexven ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
