@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hexven.sh — Hexven Client generator
-# Minecraft 1.21.4 · Fabric Loader 0.20.1 · Fabric API 0.119.2+1.21.4
-# Java 21 · Gradle 8.10.2 · Loom 1.9-SNAPSHOT
+# Minecraft 1.21.11 · Fabric Loader 0.18.4 · Fabric API 0.141.7+1.21.11
+# Java 21 · Gradle 9.2.1 · Loom 1.14.10
 # 15 combat modules + 15 render modules + framework + mixins
 set -euo pipefail
 IFS=$'\n'
@@ -43,7 +43,7 @@ mkdir -p \
 cat > gradle/wrapper/gradle-wrapper.properties <<'FILE'
 distributionBase=GRADLE_USER_HOME
 distributionPath=wrapper/dists
-distributionUrl=https\://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip
 networkTimeout=10000
 validateDistributionUrl=true
 zipStoreBase=GRADLE_USER_HOME
@@ -68,11 +68,11 @@ org.gradle.caching=true
 org.gradle.configuration-cache=true
 org.gradle.configuration-cache.problems=warn
 
-minecraft_version=1.21.4
-yarn_mappings=1.21.4+build.8
-loader_version=0.20.1
-fabric_version=0.119.2+1.21.4
-loom_version=1.9-SNAPSHOT
+minecraft_version=1.21.11
+yarn_mappings=1.21.11+build.6
+loader_version=0.18.4
+fabric_version=0.141.7+1.21.11
+loom_version=1.14.10
 mod_version=0.1.0
 maven_group=dev.hexven
 archives_base_name=hexven
@@ -195,7 +195,7 @@ cat > src/main/resources/fabric.mod.json <<'FILE'
   "mixins": ["hexven.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
-    "minecraft": "~1.21.4",
+    "minecraft": "~1.21.11",
     "java": ">=21",
     "fabric-api": "*"
   }
