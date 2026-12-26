@@ -243,7 +243,7 @@ public final class Setting {
     public int getInt() { return intVal; }
     public void setBool(boolean v) { boolVal = v; }
     public void setFloat(float v) { if (v < min) v = min; if (v > max) v = max; floatVal = v; }
-    public void setInt(int v) { if (v < min) v = min; if (v > max) v = max; intVal = v; }
+    public void setInt(int v) { if (v < min) v = (int) min; if (v > max) v = (int) max; intVal = v; }
     public float getProgress() {
         return switch (type) {
             case BOOL -> boolVal ? 1f : 0f;
@@ -622,7 +622,11 @@ public final class AutoClicker extends SkywareModule {
         long now = System.currentTimeMillis();
         if (client.options.attackKey.isPressed() && now >= nextLeftAt) {
             if (!onlyCrit.getBool() || !client.player.isOnGround()) {
-                client.doAttack();
+                if (client.crosshairTarget instanceof EntityHitResult ehr
+                        && client.player.getAttackCooldownProgress(0.5f) >= 1.0f) {
+                    client.interactionManager.attackEntity(client.player, ehr.getEntity());
+                }
+                client.player.swingHand(Hand.MAIN_HAND);
                 nextLeftAt = now + interval(cpsLeftMin.getFloat(), cpsLeftMax.getFloat());
             }
         }
@@ -649,7 +653,7 @@ public final class AutoClicker extends SkywareModule {
         return ThreadLocalRandom.current().nextLong(fast, Math.max(fast + 1, slow + 1));
     }
 }
-FILE
+
 
 cat > src/main/java/dev/hexven/modules/combat/Reach.java <<'FILE'
 package dev.hexven.modules.combat;
@@ -1458,7 +1462,7 @@ public final class HexvenClickGui extends Screen {
     private static final int CYAN=0xFF56D9F5,WHITE=0xFFE8F0FA,MUTED=0xFF7F91A8;
     private static final long OPEN_MS=240L,CLOSE_MS=190L;
     private static final int WINDOW_MAX_W=472,WINDOW_MAX_H=420,SIDEBAR_W=116,PAD=19;
-    private static final Style SANS = Style.EMPTY.withFont(Identifier.of("minecraft","uniform"));
+    private static final Style SANS = Style.EMPTY;
     private String selectedCategory="Combat";
     private long openedAt=-1L,closingAt=-1L;
     private int scrollOffset=0;
