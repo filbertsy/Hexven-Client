@@ -257,7 +257,7 @@ public final class Setting {
     public int getInt() { return intVal; }
     public void setBool(boolean v) { boolVal = v; }
     public void setFloat(float v) { if (v < min) v = min; if (v > max) v = max; floatVal = v; }
-    public void setInt(int v) { if (v < min) v = min; if (v > max) v = max; intVal = v; }
+    public void setInt(int v) { v = Math.max(Math.round(min), Math.min(Math.round(max), v)); intVal = v; }
     public void adjustDown() {
         switch (type) {
             case BOOL -> boolVal = !boolVal;
@@ -406,7 +406,7 @@ public final class CombatUtil {
     }
     public static float angleTo(ClientPlayerEntity player, Entity target) {
         Vec3d eye = player.getEyePos();
-        Vec3d tc = target.getPos().add(0, target.getHeight() * 0.5, 0);
+        Vec3d tc = target.getEntityPos().add(0, target.getHeight() * 0.5, 0);
         Vec3d diff = tc.subtract(eye);
         if (diff.lengthSquared() < 1e-6) return 0f;
         Vec3d look = player.getRotationVec(1.0f);
@@ -658,7 +658,8 @@ package dev.hexven.modules.combat;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ArmorItem;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.EquippableComponent;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.SlotActionType;
 public final class AutoArmor extends SkywareModule {
@@ -682,9 +683,9 @@ public final class AutoArmor extends SkywareModule {
         int b = -1, bs = -1;
         for (int i = 0; i < 36; i++) {
             ItemStack st = client.player.getInventory().getStack(i);
-            if (!(st.getItem() instanceof ArmorItem a)) continue;
-            if (!a.getSlotType().equals(slot)) continue;
-            int sc = a.getProtection();
+            EquippableComponent equippable = st.get(DataComponentTypes.EQUIPPABLE);
+            if (equippable == null || !equippable.slot().equals(slot)) continue;
+            int sc = st.getMaxDamage();
             if (sc > bs) { bs = sc; b = i; }
         }
         return b;
@@ -710,8 +711,8 @@ public final class AutoWeapon extends SkywareModule {
             float s = score(client.player.getInventory().getStack(i));
             if (s > bestScore) { bestScore = s; best = i; }
         }
-        if (best >= 0 && client.player.getInventory().selectedSlot != best)
-            client.player.getInventory().selectedSlot = best;
+        if (best >= 0 && client.player.getInventory().getSelectedSlot() != best)
+            client.player.getInventory().setSelectedSlot(best);
     }
     private static float score(ItemStack s) {
         if (s.isEmpty()) return 0f;
@@ -745,8 +746,8 @@ public final class AutoRod extends SkywareModule {
         if (t == null) return;
         int rod = find(client);
         if (rod < 0) return;
-        if (client.player.getInventory().selectedSlot != rod) {
-            client.player.getInventory().selectedSlot = rod; return;
+        if (client.player.getInventory().getSelectedSlot() != rod) {
+            client.player.getInventory().setSelectedSlot(rod); return;
         }
         if (client.interactionManager != null) {
             client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
@@ -1340,6 +1341,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 public final class HexvenClient implements ClientModInitializer {
@@ -1351,7 +1353,7 @@ public final class HexvenClient implements ClientModInitializer {
         RenderHandler.initialize();
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.hexven.open_gui", InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT, "category.hexven.general"));
+                GLFW.GLFW_KEY_RIGHT_SHIFT, KeyBinding.Category.create(Identifier.of("hexven", "general"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client == null || client.player == null) return;
             if (openGuiKey != null) {
@@ -1375,9 +1377,9 @@ import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Style;
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import java.io.IOException;
 import java.io.InputStream;
@@ -1440,7 +1442,7 @@ public final class HexvenClickGui extends Screen {
         }
         try{Files.createDirectories(p.getParent());try(OutputStream out=Files.newOutputStream(p)){pr.store(out,"Hexven module states");}}catch(IOException e){}
     }
-    private static Text mono(String s){return Text.literal(s).setStyle(Style.EMPTY.withFont(Identifier.of("minecraft","uniform")));}
+    private static Text mono(String s){return Text.literal(s);}
     private void drawButton(DrawContext c,int x,int y,int w,int h,String t,int mx,int my){
         boolean hov=mx>=x&&mx<=x+w&&my>=y&&my<=y+h;
         c.fill(x,y,x+w,y+h,hov?SURFACE_HOVER:BORDER);
@@ -1453,9 +1455,9 @@ public final class HexvenClickGui extends Screen {
         int pw=Math.max(240,Math.min(WINDOW_MAX_W,width-32)),ph=Math.max(180,Math.min(WINDOW_MAX_H,height-32));
         int cx=width/2,cy=height/2,left=cx-pw/2,top=cy-ph/2,right=left+pw,bottom=top+ph;
         cachedLeft=left;cachedTop=top;cachedWindowW=pw;cachedWindowH=ph;
-        c.getMatrices().push();
+        c.getMatrices().pushMatrix();
         try{
-            c.getMatrices().translate(cx,cy,0);c.getMatrices().scale(scale,scale,1f);c.getMatrices().translate(-cx,-cy,0);
+            c.getMatrices().translate(cx,cy);c.getMatrices().scale(scale,scale);c.getMatrices().translate(-cx,-cy);
             c.fill(left,top,right,bottom,WINDOW);
             c.fill(left,top,right,top+1,BORDER);c.fill(left,top,left+1,bottom,BORDER);
             c.fill(right-1,top,right,bottom,BORDER);c.fill(left,bottom-1,right,bottom,BORDER);
@@ -1501,7 +1503,7 @@ public final class HexvenClickGui extends Screen {
             }
             c.disableScissor();cachedContentHeight=contentHeight;
             c.drawText(textRenderer,mono("HEXVEN  /  MODULE SETTINGS"),x,bottom-17,MUTED,false);
-        }finally{c.getMatrices().pop();}
+        }finally{c.getMatrices().popMatrix();}
         if(closingAt>=0L&&now-closingAt>=CLOSE_MS)MinecraftClient.getInstance().setScreen(null);
     }
     @Override public void renderBackground(DrawContext c,int mx,int my,float d){c.fill(0,0,width,height,BACKDROP);}
@@ -1514,8 +1516,9 @@ public final class HexvenClickGui extends Screen {
         scrollOffset=(int)Math.max(0,Math.min(maxScroll,scrollOffset+v*16));
         return true;
     }
-    @Override public boolean mouseClicked(double mouseX,double mouseY,int button){
-        if(closingAt>=0L)return super.mouseClicked(mouseX,mouseY,button);
+    @Override public boolean mouseClicked(Click click,boolean doubled){
+        double mouseX=click.x(),mouseY=click.y();int button=click.button();
+        if(closingAt>=0L)return super.mouseClicked(click,doubled);
         long now=System.currentTimeMillis();double[] m=logicalMouse(mouseX,mouseY,now);double ux=m[0],uy=m[1];
         if(ux<cachedLeft||ux>cachedLeft+cachedWindowW||uy<cachedTop||uy>cachedTop+cachedWindowH){requestClose();return true;}
         int ny=cachedTop+62;
@@ -1523,7 +1526,7 @@ public final class HexvenClickGui extends Screen {
             if(ux>=cachedLeft+10&&ux<=cachedLeft+SIDEBAR_W-10&&uy>=ny-4&&uy<=ny+20){selectedCategory=cat;scrollOffset=0;return true;}
             ny+=29;
         }
-        if(button!=0)return super.mouseClicked(mouseX,mouseY,button);
+        if(button!=0)return super.mouseClicked(click,doubled);
         int x=cachedLeft+SIDEBAR_W+PAD,rr=cachedLeft+cachedWindowW-15,y=cachedListTop-scrollOffset;
         for(SkywareModule mod:ModuleRegistry.byCategory(selectedCategory)){
             int h=24+mod.settings.size()*14;if(mod.settings.isEmpty())h=24;
@@ -1540,14 +1543,14 @@ public final class HexvenClickGui extends Screen {
             }
             y+=h+6;
         }
-        return super.mouseClicked(mouseX,mouseY,button);
+        return super.mouseClicked(click,doubled);
     }
     private static boolean hit(double ux,double uy,int x,int y,int w,int h){return ux>=x&&ux<=x+w&&uy>=y&&uy<=y+h;}
-    @Override public boolean keyPressed(int keyCode,int scanCode,int modifiers){
+    @Override public boolean keyPressed(KeyInput input){
+        int keyCode=input.key();
         if(keyCode==GLFW.GLFW_KEY_ESCAPE||keyCode==GLFW.GLFW_KEY_RIGHT_SHIFT){requestClose();return true;}
-        return super.keyPressed(keyCode,scanCode,modifiers);
+        return super.keyPressed(input);
     }
-    @Override protected void applyBlur(){}
     @Override public boolean shouldPause(){return false;}
 }
 FILE
