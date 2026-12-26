@@ -654,7 +654,7 @@ public final class AutoClicker extends SkywareModule {
     }
 }
 
-
+FILE
 cat > src/main/java/dev/hexven/modules/combat/Reach.java <<'FILE'
 package dev.hexven.modules.combat;
 import dev.hexven.state.ReachState;
