@@ -393,9 +393,12 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 
 public final class CombatUtil {
     public static final double RANGE_BLOCKS = 4.5;
@@ -407,6 +410,7 @@ public final class CombatUtil {
         if (!e.isAlive() || !(e instanceof LivingEntity)) return false;
         return !e.isSpectator();
     }
+
     public static boolean isValidTarget(Entity e, ClientPlayerEntity player,
                                         boolean players, boolean mobs, boolean others) {
         if (!isAttackable(e, player)) return false;
@@ -418,6 +422,7 @@ public final class CombatUtil {
         if (isOther && !others) return false;
         return true;
     }
+
     public static float angleTo(ClientPlayerEntity player, Entity target) {
         Vec3d eye = player.getEyePos();
         Vec3d tc = target.getEntityPos().add(0, target.getHeight() * 0.5, 0);
@@ -427,6 +432,7 @@ public final class CombatUtil {
         double dot = MathHelper.clamp(diff.normalize().dotProduct(look), -1.0, 1.0);
         return (float) Math.toDegrees(Math.acos(dot));
     }
+
     public static float[] rotationsTo(ClientPlayerEntity player, Entity target) {
         Vec3d eye = player.getEyePos();
         Vec3d te = new Vec3d(target.getX(), target.getEyeY(), target.getZ());
@@ -436,17 +442,39 @@ public final class CombatUtil {
         float pitch = (float) -Math.toDegrees(Math.atan2(diff.y, h));
         return new float[]{yaw, pitch};
     }
+
+    /** Applies a bounded per-tick rotation step. */
     public static boolean aimAt(MinecraftClient client, Entity target, float speed) {
         ClientPlayerEntity player = client.player;
         if (player == null || target == null) return false;
         float[] rot = rotationsTo(player, target);
-        float yd = MathHelper.wrapDegrees(rot[0] - player.getYaw());
-        float pd = rot[1] - player.getPitch();
+        float maxDelta = 12.0f;
         float f = MathHelper.clamp(speed, 0.01f, 1.0f);
-        player.setYaw(player.getYaw() + yd * f);
-        player.setPitch(MathHelper.clamp(player.getPitch() + pd * f, -90f, 90f));
+        float yd = MathHelper.wrapDegrees(rot[0] - player.getYaw()) * f;
+        float pd = (rot[1] - player.getPitch()) * f;
+        yd = MathHelper.clamp(yd, -maxDelta, maxDelta);
+        pd = MathHelper.clamp(pd, -maxDelta, maxDelta);
+        player.setYaw(player.getYaw() + yd);
+        player.setPitch(MathHelper.clamp(player.getPitch() + pd, -90f, 90f));
         return true;
     }
+
+    public static boolean hasLineOfSight(MinecraftClient client, Entity target) {
+        ClientPlayerEntity player = client.player;
+        if (player == null || client.world == null || target == null) return false;
+        Vec3d eye = player.getEyePos();
+        Vec3d targetCenter = new Vec3d(
+                target.getX(),
+                target.getY() + target.getHeight() * 0.5,
+                target.getZ());
+        HitResult hit = client.world.raycast(new RaycastContext(
+                eye, targetCenter,
+                RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE,
+                player));
+        return hit.getType() == HitResult.Type.MISS;
+    }
+
     public static Entity findTarget(MinecraftClient client, float fov, double range,
                                     boolean players, boolean mobs, boolean others) {
         ClientPlayerEntity player = client.player;
@@ -458,14 +486,23 @@ public final class CombatUtil {
             double sq = player.squaredDistanceTo(e);
             if (sq > bestSq) continue;
             if (angleTo(player, e) > fov * 0.5f) continue;
-            bestSq = sq; best = e;
+            if (!hasLineOfSight(client, e)) continue;
+            bestSq = sq;
+            best = e;
         }
         return best;
     }
+
     public static boolean attackIfReady(MinecraftClient client, Entity target) {
         ClientPlayerEntity player = client.player;
         if (player == null || target == null || client.interactionManager == null) return false;
         if (player.getAttackCooldownProgress(0.5f) < 1.0f) return false;
+
+        if (player.networkHandler != null) {
+            player.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
+                    player.getYaw(), player.getPitch(), player.isOnGround(), false));
+        }
+
         client.interactionManager.attackEntity(player, target);
         player.swingHand(Hand.MAIN_HAND);
         return true;
