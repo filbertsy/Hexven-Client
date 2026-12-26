@@ -2,7 +2,7 @@
 # hexven.sh — Hexven Client generator
 # Minecraft 1.21.11 · Fabric Loader 0.19.5 · Fabric API 0.141.6+1.21.11
 # Java 21 · Gradle 8.10.2 · Loom 1.14
-# 15 combat modules + 15 render modules + framework + mixins
+# 14 combat modules + 15 render modules + framework + mixins
 set -euo pipefail
 IFS=$'\n'
 shopt -s nullglob
@@ -337,11 +337,11 @@ public final class ModuleRegistry {
 
     public static void registerAll() {
         if (!ALL.isEmpty()) return;
-        // Combat (15)
+        // Combat (14)
         add(new KillAura()); add(new Aimbot()); add(new Triggerbot());
         add(new AutoClicker()); add(new Reach()); add(new Velocity());
         add(new Criticals()); add(new AutoTotem()); add(new AutoArmor());
-        add(new AutoWeapon()); add(new AutoRod()); add(new AutoShield());
+        add(new AutoRod()); add(new AutoShield());
         add(new KeepSprint()); add(new SuperKnockback()); add(new Backtrack());
         // Render (15)
         add(new Fullbright()); add(new ESP()); add(new Tracers());
@@ -693,40 +693,6 @@ public final class AutoArmor extends SkywareModule {
 }
 FILE
 
-cat > src/main/java/dev/hexven/modules/combat/AutoWeapon.java <<'FILE'
-package dev.hexven.modules.combat;
-import dev.hexven.modules.Setting;
-import dev.hexven.modules.SkywareModule;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-public final class AutoWeapon extends SkywareModule {
-    private final Setting range = slider("range","Range",4.0f,2.0f,6.0f,0.1f);
-    public AutoWeapon() { super("autoweapon","AutoWeapon","Combat"); }
-    @Override public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        if (CombatUtil.findTarget(client, 360f, range.getFloat(), true, true, false) == null) return;
-        int best = -1; float bestScore = 0f;
-        for (int i = 0; i < 9; i++) {
-            float s = score(client.player.getInventory().getStack(i));
-            if (s > bestScore) { bestScore = s; best = i; }
-        }
-        if (best >= 0 && client.player.getInventory().getSelectedSlot() != best)
-            client.player.getInventory().setSelectedSlot(best);
-    }
-    private static float score(ItemStack s) {
-        if (s.isEmpty()) return 0f;
-        if (s.isOf(Items.NETHERITE_SWORD)) return 10f;
-        if (s.isOf(Items.DIAMOND_SWORD)) return 9f;
-        if (s.isOf(Items.IRON_SWORD)) return 7f;
-        if (s.isOf(Items.STONE_SWORD)) return 5f;
-        if (s.isOf(Items.WOODEN_SWORD)) return 3f;
-        if (s.isOf(Items.NETHERITE_AXE)) return 8f;
-        if (s.isOf(Items.DIAMOND_AXE)) return 7f;
-        if (s.isOf(Items.IRON_AXE)) return 5f;
-        return 0f;
-    }
-}
 FILE
 
 cat > src/main/java/dev/hexven/modules/combat/AutoRod.java <<'FILE'
@@ -1558,7 +1524,7 @@ FILE
 cat > README.md <<'FILE'
 # Hexven
 
-Modular Minecraft client — 15 combat + 15 render modules.
+Modular Minecraft client — 14 combat + 15 render modules.
 
 ## Target
 Minecraft 1.21.11 · Fabric Loader 0.19.5 · Fabric API 0.141.6+1.21.11 · Java 21 · Gradle 8.10.2 · Loom 1.14
