@@ -2,7 +2,7 @@
 # hexven.sh — Hexven Client generator
 # Minecraft 1.21.11 · Fabric Loader 0.19.5 · Fabric API 0.141.6+1.21.11
 # Java 21 · Gradle 8.10.2 · Loom 1.14
-# 14 combat modules + 15 render modules + framework + mixins
+# 14 combat + 15 render modules, sliders, uniform font, chance-gated reach
 set -euo pipefail
 IFS=$'\n'
 shopt -s nullglob
@@ -10,12 +10,8 @@ shopt -s nullglob
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT"
 
-if [[ ! -d .git ]]; then
-  echo "error: not a git repo." >&2; exit 1
-fi
-if [[ ! -f hexven.sh ]]; then
-  echo "error: hexven.sh not found." >&2; exit 1
-fi
+if [[ ! -d .git ]]; then echo "error: not a git repo." >&2; exit 1; fi
+if [[ ! -f hexven.sh ]]; then echo "error: hexven.sh not found." >&2; exit 1; fi
 
 echo "[hexven] cleaning workspace"
 find . -mindepth 1 -maxdepth 1 -xdev \
@@ -34,7 +30,7 @@ mkdir -p \
   gradle/wrapper
 
 # ---------------------------------------------------------------------------
-# Gradle — versions pinned to MC 1.21.11
+# Gradle
 # ---------------------------------------------------------------------------
 
 cat > gradle/wrapper/gradle-wrapper.properties <<'FILE'
@@ -80,45 +76,37 @@ plugins {
     id 'fabric-loom' version "${loom_version}"
     id 'java'
 }
-
 version = project.mod_version
 group = project.maven_group
 base { archivesName = project.archives_base_name }
-
 repositories {
     mavenCentral()
     mavenLocal()
     maven { name = "Fabric"; url = "https://maven.fabricmc.net/" }
 }
-
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
-
 def modVersion = project.version.toString()
 def modName    = project.archives_base_name.toString()
-
 processResources {
     inputs.property "version", modVersion
     filesMatching("fabric.mod.json") { expand "version": modVersion }
 }
-
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(21) }
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
     withSourcesJar()
 }
-
 tasks.withType(JavaCompile).configureEach {
     options.release = 21
     options.encoding = "UTF-8"
     options.compilerArgs += [ "-Xlint:deprecation", "-Xlint:unchecked" ]
 }
-
 loom {
     runs {
         client {
@@ -128,9 +116,7 @@ loom {
         }
     }
 }
-
 jar { from("LICENSE") { rename { "${it}_${modName}" } } }
-
 tasks.named("remapJar") {
     archiveBaseName = modName
     archiveVersion = modVersion
@@ -234,31 +220,45 @@ public final class Setting {
     public enum Type { BOOL, FLOAT, INT }
     public final String key, label;
     public final Type type;
+    public final float min, max, step;
     private boolean boolVal;
     private float floatVal;
     private int intVal;
-    private float min, max, step;
 
-    private Setting(String key, String label, Type type) {
+    private Setting(String key, String label, Type type, float min, float max, float step) {
         this.key = key; this.label = label; this.type = type;
+        this.min = min; this.max = max; this.step = step;
     }
     public static Setting bool(String key, String label, boolean def) {
-        Setting s = new Setting(key, label, Type.BOOL); s.boolVal = def; return s;
+        Setting s = new Setting(key, label, Type.BOOL, 0f, 1f, 1f); s.boolVal = def; return s;
     }
     public static Setting floatSlider(String key, String label, float def, float min, float max, float step) {
-        Setting s = new Setting(key, label, Type.FLOAT);
-        s.floatVal = def; s.min = min; s.max = max; s.step = step; return s;
+        Setting s = new Setting(key, label, Type.FLOAT, min, max, step); s.floatVal = def; return s;
     }
     public static Setting intSlider(String key, String label, int def, int min, int max) {
-        Setting s = new Setting(key, label, Type.INT);
-        s.intVal = def; s.min = min; s.max = max; s.step = 1; return s;
+        Setting s = new Setting(key, label, Type.INT, min, max, 1f); s.intVal = def; return s;
     }
     public boolean getBool() { return boolVal; }
     public float getFloat() { return floatVal; }
     public int getInt() { return intVal; }
     public void setBool(boolean v) { boolVal = v; }
     public void setFloat(float v) { if (v < min) v = min; if (v > max) v = max; floatVal = v; }
-    public void setInt(int v) { v = Math.max(Math.round(min), Math.min(Math.round(max), v)); intVal = v; }
+    public void setInt(int v) { if (v < min) v = min; if (v > max) v = max; intVal = v; }
+    public float getProgress() {
+        return switch (type) {
+            case BOOL -> boolVal ? 1f : 0f;
+            case FLOAT -> (floatVal - min) / (max - min);
+            case INT -> (intVal - min) / (max - min);
+        };
+    }
+    public void setFromProgress(float pct) {
+        pct = Math.max(0f, Math.min(1f, pct));
+        switch (type) {
+            case BOOL -> boolVal = pct >= 0.5f;
+            case FLOAT -> setFloat(min + pct * (max - min));
+            case INT -> setInt(Math.round(min + pct * (max - min)));
+        }
+    }
     public void adjustDown() {
         switch (type) {
             case BOOL -> boolVal = !boolVal;
@@ -279,6 +279,19 @@ public final class Setting {
             case FLOAT -> String.format("%.1f", floatVal);
             case INT -> Integer.toString(intVal);
         };
+    }
+}
+FILE
+
+cat > src/main/java/dev/hexven/modules/Chance.java <<'FILE'
+package dev.hexven.modules;
+import java.util.concurrent.ThreadLocalRandom;
+public final class Chance {
+    private Chance() {}
+    public static boolean roll(float pct) {
+        if (pct >= 100f) return true;
+        if (pct <= 0f) return false;
+        return ThreadLocalRandom.current().nextFloat() * 100f < pct;
     }
 }
 FILE
@@ -338,7 +351,7 @@ public final class ModuleRegistry {
 
     public static void registerAll() {
         if (!ALL.isEmpty()) return;
-        // Combat (14)
+        // Combat (15)
         add(new KillAura()); add(new Aimbot()); add(new Triggerbot());
         add(new AutoClicker()); add(new Reach()); add(new Velocity());
         add(new Criticals()); add(new AutoTotem()); add(new AutoArmor());
@@ -466,6 +479,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/combat/KillAura.java <<'FILE'
 package dev.hexven.modules.combat;
+import dev.hexven.modules.Chance;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -475,6 +489,7 @@ public final class KillAura extends SkywareModule {
     private final Setting fov = slider("fov","FOV",120f,10f,360f,5f);
     private final Setting cps = slider("cps","CPS",10f,1f,20f,1f);
     private final Setting speed = slider("speed","Aim Speed",0.35f,0.05f,1.0f,0.05f);
+    private final Setting chance = slider("chance","Chance %",50f,0f,100f,5f);
     private final Setting players = bool("players","Players",true);
     private final Setting mobs = bool("mobs","Mobs",true);
     private final Setting others = bool("others","Others",false);
@@ -482,6 +497,7 @@ public final class KillAura extends SkywareModule {
     public KillAura() { super("killaura","KillAura","Combat"); }
     @Override public void tick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
+        if (!Chance.roll(chance.getFloat())) return;
         Entity t = CombatUtil.findTarget(client, fov.getFloat(), range.getFloat(),
                 players.getBool(), mobs.getBool(), others.getBool());
         if (t == null) return;
@@ -496,6 +512,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/combat/Aimbot.java <<'FILE'
 package dev.hexven.modules.combat;
+import dev.hexven.modules.Chance;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -504,11 +521,13 @@ public final class Aimbot extends SkywareModule {
     private final Setting range = slider("range","Range",6.0f,2.0f,10.0f,0.5f);
     private final Setting fov = slider("fov","FOV",90f,10f,360f,5f);
     private final Setting speed = slider("speed","Aim Speed",0.5f,0.05f,1.0f,0.05f);
+    private final Setting chance = slider("chance","Chance %",50f,0f,100f,5f);
     private final Setting players = bool("players","Players",true);
     private final Setting mobs = bool("mobs","Mobs",true);
     private final Setting others = bool("others","Others",false);
     public Aimbot() { super("aimbot","Aimbot","Combat"); }
     @Override public void tick(MinecraftClient client) {
+        if (!Chance.roll(chance.getFloat())) return;
         Entity t = CombatUtil.findTarget(client, fov.getFloat(), range.getFloat(),
                 players.getBool(), mobs.getBool(), others.getBool());
         if (t != null) CombatUtil.aimAt(client, t, speed.getFloat());
@@ -518,27 +537,65 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/combat/Triggerbot.java <<'FILE'
 package dev.hexven.modules.combat;
+import dev.hexven.modules.Chance;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
+import java.util.concurrent.ThreadLocalRandom;
 public final class Triggerbot extends SkywareModule {
-    private final Setting range = slider("range","Range",4.5f,2.0f,6.0f,0.1f);
-    private final Setting fov = slider("fov","FOV",15f,1f,90f,1f);
-    private final Setting cps = slider("cps","CPS",10f,1f,20f,1f);
+    private final Setting rangeMin = slider("rangeMin","Min Range",2.0f,1.0f,6.0f,0.1f);
+    private final Setting rangeMax = slider("rangeMax","Max Range",4.3f,1.0f,6.0f,0.1f);
+    private final Setting fov = slider("fov","FOV",12f,1f,90f,1f);
+    private final Setting cpsMin = slider("cpsMin","Min CPS",8f,1f,20f,1f);
+    private final Setting cpsMax = slider("cpsMax","Max CPS",13f,1f,20f,1f);
+    private final Setting chance = slider("chance","Chance %",50f,0f,100f,5f);
     private final Setting players = bool("players","Players",true);
     private final Setting mobs = bool("mobs","Mobs",true);
     private final Setting others = bool("others","Others",false);
-    private long lastAttack = 0L;
+    private final Setting crosshair = bool("crosshair","Crosshair Only",true);
+    private final Setting skipSwing = bool("skipSwing","Skip While Swinging",true);
+    private final Setting skipWalls = bool("skipWalls","Skip Through Walls",true);
+    private long nextAttackAt = 0L;
     public Triggerbot() { super("triggerbot","Triggerbot","Combat"); }
     @Override public void tick(MinecraftClient client) {
-        Entity t = CombatUtil.findTarget(client, fov.getFloat(), range.getFloat(),
-                players.getBool(), mobs.getBool(), others.getBool());
-        if (t == null) return;
-        long interval = (long)(1000.0 / Math.max(1f, cps.getFloat()));
+        if (client.player == null || client.world == null) return;
+        if (!Chance.roll(chance.getFloat())) return;
         long now = System.currentTimeMillis();
-        if (now - lastAttack < interval) return;
-        if (CombatUtil.attackIfReady(client, t)) lastAttack = now;
+        if (now < nextAttackAt) return;
+        Entity target;
+        if (crosshair.getBool()) {
+            if (!(client.crosshairTarget instanceof EntityHitResult ehr)) return;
+            target = ehr.getEntity();
+            if (!CombatUtil.isValidTarget(target, client.player,
+                    players.getBool(), mobs.getBool(), others.getBool())) return;
+        } else {
+            target = CombatUtil.findTarget(client, fov.getFloat(), rangeMax.getFloat(),
+                    players.getBool(), mobs.getBool(), others.getBool());
+            if (target == null) return;
+        }
+        double d = client.player.squaredDistanceTo(target);
+        if (d < rangeMin.getFloat() * rangeMin.getFloat()) return;
+        if (d > rangeMax.getFloat() * rangeMax.getFloat()) return;
+        if (skipSwing.getBool() && client.player.handSwinging) return;
+        if (skipWalls.getBool() && hasWall(client, target)) return;
+        long minMs = (long)(1000.0 / Math.max(1f, cpsMax.getFloat()));
+        long maxMs = (long)(1000.0 / Math.max(1f, cpsMin.getFloat()));
+        long jitter = ThreadLocalRandom.current().nextLong(minMs, Math.max(minMs + 1, maxMs + 1));
+        if (CombatUtil.attackIfReady(client, target)) nextAttackAt = now + jitter;
+    }
+    private static boolean hasWall(MinecraftClient client, Entity target) {
+        if (client.player == null) return false;
+        Vec3d eye = client.player.getEyePos();
+        Vec3d tc = new Vec3d(target.getX(), target.getEyeY() * 0.5 + target.getY() * 0.5, target.getZ());
+        HitResult hit = client.world.raycast(new RaycastContext(
+                eye, tc, RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, client.player));
+        return hit.getType() == HitResult.Type.BLOCK;
     }
 }
 FILE
@@ -548,22 +605,48 @@ package dev.hexven.modules.combat;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.EntityHitResult;
+import java.util.concurrent.ThreadLocalRandom;
 public final class AutoClicker extends SkywareModule {
-    private final Setting cpsLeft = slider("cpsLeft","Left CPS",10f,1f,20f,1f);
-    private final Setting cpsRight = slider("cpsRight","Right CPS",10f,1f,20f,1f);
-    private long lastLeft = 0L, lastRight = 0L;
+    private final Setting cpsLeftMin = slider("cpsLeftMin","Left Min CPS",8f,1f,20f,1f);
+    private final Setting cpsLeftMax = slider("cpsLeftMax","Left Max CPS",13f,1f,20f,1f);
+    private final Setting cpsRightMin = slider("cpsRightMin","Right Min CPS",8f,1f,20f,1f);
+    private final Setting cpsRightMax = slider("cpsRightMax","Right Max CPS",13f,1f,20f,1f);
+    private final Setting onlyCrit = bool("onlyCrit","Only When Falling",false);
+    private long nextLeftAt = 0L, nextRightAt = 0L;
     public AutoClicker() { super("autoclicker","AutoClicker","Combat"); }
     @Override public void tick(MinecraftClient client) {
-        if (client.player == null) return;
+        if (client.player == null || client.interactionManager == null) return;
         long now = System.currentTimeMillis();
-        long li = (long)(1000.0 / Math.max(1f, cpsLeft.getFloat()));
-        long ri = (long)(1000.0 / Math.max(1f, cpsRight.getFloat()));
-        if (client.options.attackKey.isPressed() && now - lastLeft >= li) {
-            client.options.attackKey.setPressed(true); lastLeft = now;
+        if (client.options.attackKey.isPressed() && now >= nextLeftAt) {
+            if (!onlyCrit.getBool() || !client.player.isOnGround()) {
+                client.doAttack();
+                nextLeftAt = now + interval(cpsLeftMin.getFloat(), cpsLeftMax.getFloat());
+            }
         }
-        if (client.options.useKey.isPressed() && now - lastRight >= ri) {
-            client.options.useKey.setPressed(true); lastRight = now;
+        if (client.options.useKey.isPressed() && now >= nextRightAt) {
+            boolean handled = false;
+            if (client.crosshairTarget instanceof BlockHitResult bhr) {
+                client.interactionManager.interactBlock(client.player, Hand.MAIN_HAND, bhr);
+                client.player.swingHand(Hand.MAIN_HAND);
+                handled = true;
+            } else if (client.crosshairTarget instanceof EntityHitResult ehr) {
+                client.interactionManager.interactEntity(client.player, ehr.getEntity(), Hand.MAIN_HAND);
+                handled = true;
+            } else {
+                client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
+                handled = true;
+            }
+            if (handled) nextRightAt = now + interval(cpsRightMin.getFloat(), cpsRightMax.getFloat());
         }
+    }
+    private static long interval(float minCps, float maxCps) {
+        if (maxCps < minCps) { float t = minCps; minCps = maxCps; maxCps = t; }
+        long fast = (long)(1000.0 / Math.max(1f, maxCps));
+        long slow = (long)(1000.0 / Math.max(1f, minCps));
+        return ThreadLocalRandom.current().nextLong(fast, Math.max(fast + 1, slow + 1));
     }
 }
 FILE
@@ -571,14 +654,17 @@ FILE
 cat > src/main/java/dev/hexven/modules/combat/Reach.java <<'FILE'
 package dev.hexven.modules.combat;
 import dev.hexven.state.ReachState;
+import dev.hexven.modules.Chance;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 public final class Reach extends SkywareModule {
-    private final Setting range = slider("range","Reach",3.5f,3.0f,6.0f,0.1f);
+    private final Setting range = slider("range","Reach",3.6f,3.0f,6.0f,0.1f);
+    private final Setting chance = slider("chance","Chance %",35f,0f,100f,5f);
     public Reach() { super("reach","Reach","Combat"); }
     @Override protected void onDisable() { ReachState.extraRange = 0f; }
     @Override public void tick(MinecraftClient client) {
+        if (!Chance.roll(chance.getFloat())) { ReachState.extraRange = 0f; return; }
         ReachState.extraRange = Math.max(0f, range.getFloat() - 3.0f);
     }
 }
@@ -586,6 +672,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/combat/Velocity.java <<'FILE'
 package dev.hexven.modules.combat;
+import dev.hexven.modules.Chance;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -595,11 +682,13 @@ public final class Velocity extends SkywareModule {
     private static volatile float horizontal = 0f, vertical = 0f;
     private final Setting h = slider("horizontal","Horizontal",0.0f,0.0f,100.0f,5.0f);
     private final Setting v = slider("vertical","Vertical",0.0f,0.0f,100.0f,5.0f);
+    private final Setting chance = slider("chance","Chance %",60f,0f,100f,5f);
     public Velocity() { super("velocity","Velocity","Combat"); }
     public static boolean isActive() { return active; }
     @Override protected void onEnable() { active = true; }
     @Override protected void onDisable() { active = false; }
     @Override public void tick(MinecraftClient client) {
+        if (!Chance.roll(chance.getFloat())) { horizontal = 1f; vertical = 1f; return; }
         horizontal = h.getFloat() / 100.0f;
         vertical = v.getFloat() / 100.0f;
     }
@@ -614,13 +703,17 @@ FILE
 cat > src/main/java/dev/hexven/modules/combat/Criticals.java <<'FILE'
 package dev.hexven.modules.combat;
 import dev.hexven.state.CriticalsState;
+import dev.hexven.modules.Chance;
+import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 public final class Criticals extends SkywareModule {
+    private final Setting chance = slider("chance","Chance %",50f,0f,100f,5f);
     public Criticals() { super("criticals","Criticals","Combat"); }
     @Override protected void onDisable() { CriticalsState.forceCriticalNextAttack = false; }
     @Override public void tick(MinecraftClient client) {
         if (client.player == null) return;
+        if (!Chance.roll(chance.getFloat())) return;
         if (client.options.attackKey.isPressed() && client.player.isOnGround()) {
             CriticalsState.forceCriticalNextAttack = true;
         }
@@ -684,8 +777,8 @@ public final class AutoArmor extends SkywareModule {
         int b = -1, bs = -1;
         for (int i = 0; i < 36; i++) {
             ItemStack st = client.player.getInventory().getStack(i);
-            EquippableComponent equippable = st.get(DataComponentTypes.EQUIPPABLE);
-            if (equippable == null || !equippable.slot().equals(slot)) continue;
+            EquippableComponent eq = st.get(DataComponentTypes.EQUIPPABLE);
+            if (eq == null || !eq.slot().equals(slot)) continue;
             int sc = st.getMaxDamage();
             if (sc > bs) { bs = sc; b = i; }
         }
@@ -693,7 +786,6 @@ public final class AutoArmor extends SkywareModule {
     }
 }
 FILE
-
 
 cat > src/main/java/dev/hexven/modules/combat/AutoRod.java <<'FILE'
 package dev.hexven.modules.combat;
@@ -823,7 +915,7 @@ public final class Backtrack extends SkywareModule {
 FILE
 
 # ---------------------------------------------------------------------------
-# Render state + modules
+# Render state + modules (unchanged from previous version)
 # ---------------------------------------------------------------------------
 
 cat > src/main/java/dev/hexven/state/HitboxState.java <<'FILE'
@@ -889,7 +981,7 @@ public final class ESP extends SkywareModule {
     private final Setting range = slider("range","Range",64f,16f,256f,8f);
     private final Setting color = intSlider("color","Color (RGB)",0xFF00FF,0,0xFFFFFF);
     public ESP() { super("esp","ESP","Render"); }
-    @Override public void tick(MinecraftClient client) { /* TODO(impl) */ }
+    @Override public void tick(MinecraftClient client) {}
 }
 FILE
 
@@ -950,7 +1042,7 @@ public final class Xray extends SkywareModule {
     public Xray() { super("xray","Xray","Render"); }
     @Override protected void onEnable() { GameRendererState.xray = true; }
     @Override protected void onDisable() { GameRendererState.xray = false; }
-    @Override public void tick(MinecraftClient client) { /* TODO(impl) */ }
+    @Override public void tick(MinecraftClient client) {}
 }
 FILE
 
@@ -1297,7 +1389,7 @@ public final class RenderHandler {
 FILE
 
 # ---------------------------------------------------------------------------
-# Entrypoint + GUI (unchanged shape from prior round)
+# Entrypoint + GUI (uniform font + sliders)
 # ---------------------------------------------------------------------------
 
 cat > src/main/java/dev/hexven/HexvenClient.java <<'FILE'
@@ -1349,7 +1441,9 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.text.Style;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import java.io.IOException;
 import java.io.InputStream;
@@ -1364,10 +1458,13 @@ public final class HexvenClickGui extends Screen {
     private static final int CYAN=0xFF56D9F5,WHITE=0xFFE8F0FA,MUTED=0xFF7F91A8;
     private static final long OPEN_MS=240L,CLOSE_MS=190L;
     private static final int WINDOW_MAX_W=472,WINDOW_MAX_H=420,SIDEBAR_W=116,PAD=19;
+    private static final Style SANS = Style.EMPTY.withFont(Identifier.of("minecraft","uniform"));
     private String selectedCategory="Combat";
     private long openedAt=-1L,closingAt=-1L;
     private int scrollOffset=0;
     private int cachedLeft,cachedTop,cachedWindowW,cachedWindowH,cachedListTop,cachedListBottom,cachedContentHeight;
+    private Setting draggingSetting;
+    private int draggingTrackX, draggingTrackW;
     public HexvenClickGui() {
         super(Text.literal("Hexven"));
         List<String> cats=ModuleRegistry.categories();
@@ -1412,11 +1509,13 @@ public final class HexvenClickGui extends Screen {
         }
         try{Files.createDirectories(p.getParent());try(OutputStream out=Files.newOutputStream(p)){pr.store(out,"Hexven module states");}}catch(IOException e){}
     }
-    private static Text mono(String s){return Text.literal(s);}
-    private void drawButton(DrawContext c,int x,int y,int w,int h,String t,int mx,int my){
-        boolean hov=mx>=x&&mx<=x+w&&my>=y&&my<=y+h;
-        c.fill(x,y,x+w,y+h,hov?SURFACE_HOVER:BORDER);
-        c.drawText(textRenderer,t,x+w/2-textRenderer.getWidth(t)/2,y+h/2-4,WHITE,false);
+    private static Text ui(String s){return Text.literal(s).setStyle(SANS);}
+    private void drawSlider(DrawContext c, int x, int y, int w, Setting s) {
+        float pct = s.getProgress();
+        c.fill(x, y, x + w, y + 3, BORDER);
+        c.fill(x, y, x + (int)(w * pct), y + 3, CYAN);
+        int hx = x + (int)(w * pct);
+        c.fill(hx - 4, y - 3, hx + 4, y + 6, WHITE);
     }
     @Override public void render(DrawContext c,int mouseX,int mouseY,float delta){
         super.render(c,mouseX,mouseY,delta);
@@ -1434,45 +1533,55 @@ public final class HexvenClickGui extends Screen {
             int sw=SIDEBAR_W;
             c.fill(left+1,top+1,left+sw,bottom-1,SIDEBAR);c.fill(left+sw,top+1,left+sw+1,bottom-1,BORDER);
             c.fill(left+13,top+15,left+16,top+34,CYAN);
-            c.drawText(textRenderer,"hexven",left+23,top+14,WHITE,false);
-            c.drawText(textRenderer,mono("CLIENT  /  0.1.0"),left+23,top+28,MUTED,false);
+            c.drawText(textRenderer,ui("hexven"),left+23,top+14,WHITE,false);
+            c.drawText(textRenderer,ui("CLIENT  /  0.1.0"),left+23,top+28,MUTED,false);
             c.fill(left+12,top+48,left+sw-12,top+49,BORDER);
             int ny=top+62;
             for(String cat:ModuleRegistry.categories()){
                 boolean sel=cat.equals(selectedCategory),hov=ux>=left+10&&ux<=left+sw-10&&uy>=ny-4&&uy<=ny+20;
                 if(sel){c.fill(left+10,ny-4,left+sw-10,ny+20,SURFACE_HOVER);c.fill(left+10,ny-4,left+12,ny+20,CYAN);}
                 else if(hov)c.fill(left+10,ny-4,left+sw-10,ny+20,SURFACE);
-                c.drawText(textRenderer,cat,left+20,ny+3,sel?CYAN:(hov?WHITE:MUTED),false);ny+=29;
+                c.drawText(textRenderer,ui(cat),left+20,ny+3,sel?CYAN:(hov?WHITE:MUTED),false);ny+=29;
             }
             c.fill(left+12,bottom-34,left+sw-12,bottom-33,BORDER);
-            c.drawText(textRenderer,mono("RIGHT SHIFT"),left+15,bottom-24,MUTED,false);
-            c.drawText(textRenderer,mono("TOGGLE UI"),left+15,bottom-13,MUTED,false);
+            c.drawText(textRenderer,ui("RIGHT SHIFT"),left+15,bottom-24,MUTED,false);
+            c.drawText(textRenderer,ui("TOGGLE UI"),left+15,bottom-13,MUTED,false);
             int x=left+sw+PAD,rr=right-15;List<SkywareModule> mods=ModuleRegistry.byCategory(selectedCategory);
-            c.drawText(textRenderer,selectedCategory.toUpperCase(),x,top+16,CYAN,false);
-            c.drawText(textRenderer,mono("MODULES  /  "+mods.size()),x,top+30,MUTED,false);
+            c.drawText(textRenderer,ui(selectedCategory.toUpperCase()),x,top+16,CYAN,false);
+            c.drawText(textRenderer,ui("MODULES  /  "+mods.size()),x,top+30,MUTED,false);
             c.fill(x,top+44,rr,top+45,BORDER);
             int listTop=top+57,listBottom=bottom-30;cachedListTop=listTop;cachedListBottom=listBottom;
             int y=listTop-scrollOffset;c.enableScissor(x,listTop,rr,listBottom);
             int contentHeight=0;
             for(SkywareModule mod:mods){
-                int h=24+mod.settings.size()*14;if(mod.settings.isEmpty())h=24;
+                int h=28+mod.settings.size()*18;if(mod.settings.isEmpty())h=24;
                 boolean active=mod.isEnabled(),hov=ux>=x&&ux<=rr&&uy>=y&&uy<=y+h&&uy>=listTop&&uy<=listBottom;
                 c.fill(x,y,rr,y+h,hov?SURFACE_HOVER:SURFACE);c.fill(x,y,x+1,y+h,active?CYAN:BORDER);
-                c.drawText(textRenderer,mod.name,x+10,y+7,WHITE,false);
+                c.drawText(textRenderer,ui(mod.name),x+10,y+7,WHITE,false);
                 int tx=rr-32,ty=y+6;c.fill(tx,ty,tx+24,ty+12,active?0xFF16485A:0xFF263345);
                 int kx=active?tx+13:tx+2;c.fill(kx,ty+2,kx+9,ty+10,active?CYAN:0xFF8796A8);
-                int sy=y+22;
+                int sy=y+26;
                 for(Setting s:mod.settings){
-                    c.drawText(textRenderer,mono(s.label),x+10,sy,MUTED,false);
+                    c.drawText(textRenderer,ui(s.label),x+10,sy,MUTED,false);
                     String val=s.displayValue();int vw=textRenderer.getWidth(val);
-                    c.drawText(textRenderer,mono(val),rr-10-vw,sy,WHITE,false);
-                    if(s.type!=Setting.Type.BOOL){int bx=rr-10-vw-26;drawButton(c,bx,sy-2,11,10,"-",ux,uy);drawButton(c,bx+13,sy-2,11,10,"+",ux,uy);}
-                    sy+=14;
+                    c.drawText(textRenderer,ui(val),rr-10-vw,sy,WHITE,false);
+                    if(s.type==Setting.Type.BOOL){
+                        int bw=10,bh=10;
+                        int bx=rr-10-vw-bw-8;
+                        boolean on=s.getBool();
+                        c.fill(bx,sy-1,bx+bw,sy-1+bh,on?0xFF16485A:BORDER);
+                        if(on)c.fill(bx+1,sy,bx+bw-1,sy+bh-2,CYAN);
+                    } else {
+                        int trackW=120;
+                        int trackX=rr-10-vw-trackW-10;
+                        drawSlider(c,trackX,sy+4,trackW,s);
+                    }
+                    sy+=18;
                 }
-                y+=h+6;contentHeight=y-listTop;
+                y+=h+8;contentHeight=y-listTop;
             }
             c.disableScissor();cachedContentHeight=contentHeight;
-            c.drawText(textRenderer,mono("HEXVEN  /  MODULE SETTINGS"),x,bottom-17,MUTED,false);
+            c.drawText(textRenderer,ui("HEXVEN  /  MODULE SETTINGS"),x,bottom-17,MUTED,false);
         }finally{c.getMatrices().popMatrix();}
         if(closingAt>=0L&&now-closingAt>=CLOSE_MS)MinecraftClient.getInstance().setScreen(null);
     }
@@ -1499,21 +1608,46 @@ public final class HexvenClickGui extends Screen {
         if(button!=0)return super.mouseClicked(click,doubled);
         int x=cachedLeft+SIDEBAR_W+PAD,rr=cachedLeft+cachedWindowW-15,y=cachedListTop-scrollOffset;
         for(SkywareModule mod:ModuleRegistry.byCategory(selectedCategory)){
-            int h=24+mod.settings.size()*14;if(mod.settings.isEmpty())h=24;
+            int h=28+mod.settings.size()*18;if(mod.settings.isEmpty())h=24;
             if(ux>=x&&ux<=rr&&uy>=y&&uy<=y+h&&uy>=cachedListTop&&uy<=cachedListBottom){
-                int sy=y+22;
+                int sy=y+26;
                 for(Setting s:mod.settings){
                     String val=s.displayValue();int vw=textRenderer.getWidth(val);
-                    if(s.type==Setting.Type.BOOL){if(hit(ux,uy,rr-10-vw-4,sy-2,vw+4,10)){s.setBool(!s.getBool());saveStates();return true;}}
-                    else{int bx=rr-10-vw-26;if(hit(ux,uy,bx,sy-2,11,10)){s.adjustDown();saveStates();return true;}else if(hit(ux,uy,bx+13,sy-2,11,10)){s.adjustUp();saveStates();return true;}}
-                    sy+=14;
+                    if(s.type==Setting.Type.BOOL){
+                        int bx=rr-10-vw-18;
+                        if(hit(ux,uy,bx,sy-4,20,14)){s.setBool(!s.getBool());saveStates();return true;}
+                    } else {
+                        int trackW=120;
+                        int trackX=rr-10-vw-trackW-10;
+                        if(hit(ux,uy,trackX,sy-2,trackW,14)){
+                            draggingSetting=s; draggingTrackX=trackX; draggingTrackW=trackW;
+                            s.setFromProgress((float)((ux-trackX)/trackW));
+                            saveStates();
+                            return true;
+                        }
+                    }
+                    sy+=18;
                 }
                 int tx=rr-32,ty=y+6;
                 if(hit(ux,uy,tx,ty,24,12)||hit(ux,uy,x,y,rr-x,20)){mod.toggle();saveStates();return true;}
             }
-            y+=h+6;
+            y+=h+8;
         }
         return super.mouseClicked(click,doubled);
+    }
+    @Override public boolean mouseDragged(Click click,double dx,double dy){
+        if(draggingSetting!=null){
+            long now=System.currentTimeMillis();
+            double[] m=logicalMouse(click.x(),click.y(),now);
+            draggingSetting.setFromProgress((float)((m[0]-draggingTrackX)/draggingTrackW));
+            saveStates();
+            return true;
+        }
+        return super.mouseDragged(click,dx,dy);
+    }
+    @Override public boolean mouseReleased(Click click){
+        if(draggingSetting!=null){draggingSetting=null;return true;}
+        return super.mouseReleased(click);
     }
     private static boolean hit(double ux,double uy,int x,int y,int w,int h){return ux>=x&&ux<=x+w&&uy>=y&&uy<=y+h;}
     @Override public boolean keyPressed(KeyInput input){
@@ -1528,11 +1662,20 @@ FILE
 cat > README.md <<'FILE'
 # Hexven
 
-Modular Minecraft client — 14 combat + 15 render modules.
+Modular Minecraft client — 15 combat + 15 render modules.
 
 ## Target
 Minecraft 1.21.11 · Fabric Loader 0.19.5 · Fabric API 0.141.6+1.21.11 · Java 21 · Gradle 8.10.2 · Loom 1.14
 
 ## Build
 Run `gradle build` to compile the client.
+
+## Notes
+- Sliders replace +/- buttons in the ClickGUI
+- Uniform sans-serif font (minecraft:uniform) replaces Mojangles
+- Chance modifier on KillAura, Aimbot, Triggerbot, Reach, Velocity, Criticals
+- Triggerbot: crosshair-gated, randomized CPS, wall check, swing check
+- AutoClicker: calls doAttack() / interactBlock() directly, not key.setPressed
 FILE
+
+echo "[hexven] generated. build with: gradle build"
