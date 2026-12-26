@@ -693,7 +693,6 @@ public final class AutoArmor extends SkywareModule {
 }
 FILE
 
-FILE
 
 cat > src/main/java/dev/hexven/modules/combat/AutoRod.java <<'FILE'
 package dev.hexven.modules.combat;
@@ -1530,3 +1529,5 @@ Modular Minecraft client — 14 combat + 15 render modules.
 Minecraft 1.21.11 · Fabric Loader 0.19.5 · Fabric API 0.141.6+1.21.11 · Java 21 · Gradle 8.10.2 · Loom 1.14
 
 ## Build
+Run `gradle build` to compile the client.
+FILE
