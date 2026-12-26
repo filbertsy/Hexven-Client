@@ -28,6 +28,7 @@ mkdir -p \
   src/main/java/dev/hexven/modules/combat \
   src/main/java/dev/hexven/modules/render \
   src/main/java/dev/hexven/mixin \
+  src/main/java/dev/hexven/state \
   src/main/java/dev/hexven/packet \
   src/main/resources/assets/hexven/lang \
   gradle/wrapper
@@ -569,7 +570,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/combat/Reach.java <<'FILE'
 package dev.hexven.modules.combat;
-import dev.hexven.mixin.ReachState;
+import dev.hexven.state.ReachState;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -612,7 +613,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/combat/Criticals.java <<'FILE'
 package dev.hexven.modules.combat;
-import dev.hexven.mixin.CriticalsState;
+import dev.hexven.state.CriticalsState;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 public final class Criticals extends SkywareModule {
@@ -825,20 +826,20 @@ FILE
 # Render state + modules
 # ---------------------------------------------------------------------------
 
-cat > src/main/java/dev/hexven/mixin/HitboxState.java <<'FILE'
-package dev.hexven.mixin;
+cat > src/main/java/dev/hexven/state/HitboxState.java <<'FILE'
+package dev.hexven.state;
 public final class HitboxState { public static volatile float scale = 1.0f; private HitboxState() {} }
 FILE
-cat > src/main/java/dev/hexven/mixin/ReachState.java <<'FILE'
-package dev.hexven.mixin;
+cat > src/main/java/dev/hexven/state/ReachState.java <<'FILE'
+package dev.hexven.state;
 public final class ReachState { public static volatile float extraRange = 0f; private ReachState() {} }
 FILE
-cat > src/main/java/dev/hexven/mixin/CriticalsState.java <<'FILE'
-package dev.hexven.mixin;
+cat > src/main/java/dev/hexven/state/CriticalsState.java <<'FILE'
+package dev.hexven.state;
 public final class CriticalsState { public static volatile boolean forceCriticalNextAttack = false; private CriticalsState() {} }
 FILE
-cat > src/main/java/dev/hexven/mixin/GameRendererState.java <<'FILE'
-package dev.hexven.mixin;
+cat > src/main/java/dev/hexven/state/GameRendererState.java <<'FILE'
+package dev.hexven.state;
 public final class GameRendererState {
     public static volatile float zoomFactor = 1.0f;
     public static volatile boolean zoomActive = false;
@@ -852,7 +853,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/render/Fullbright.java <<'FILE'
 package dev.hexven.modules.render;
-import dev.hexven.mixin.GameRendererState;
+import dev.hexven.state.GameRendererState;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -939,7 +940,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/render/Xray.java <<'FILE'
 package dev.hexven.modules.render;
-import dev.hexven.mixin.GameRendererState;
+import dev.hexven.state.GameRendererState;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -1028,7 +1029,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/render/ViewModel.java <<'FILE'
 package dev.hexven.modules.render;
-import dev.hexven.mixin.GameRendererState;
+import dev.hexven.state.GameRendererState;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -1045,7 +1046,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/render/Zoom.java <<'FILE'
 package dev.hexven.modules.render;
-import dev.hexven.mixin.GameRendererState;
+import dev.hexven.state.GameRendererState;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -1084,7 +1085,7 @@ FILE
 
 cat > src/main/java/dev/hexven/modules/render/SkyColor.java <<'FILE'
 package dev.hexven.modules.render;
-import dev.hexven.mixin.GameRendererState;
+import dev.hexven.state.GameRendererState;
 import dev.hexven.modules.Setting;
 import dev.hexven.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -1144,6 +1145,7 @@ FILE
 
 cat > src/main/java/dev/hexven/mixin/PlayerEntityMixin.java <<'FILE'
 package dev.hexven.mixin;
+import dev.hexven.state.ReachState;
 import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -1166,6 +1168,7 @@ FILE
 
 cat > src/main/java/dev/hexven/mixin/MinecraftClientMixin.java <<'FILE'
 package dev.hexven.mixin;
+import dev.hexven.state.CriticalsState;
 import net.minecraft.client.MinecraftClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -1186,6 +1189,7 @@ FILE
 
 cat > src/main/java/dev/hexven/mixin/EntityMixin.java <<'FILE'
 package dev.hexven.mixin;
+import dev.hexven.state.HitboxState;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Box;
 import org.spongepowered.asm.mixin.Mixin;
@@ -1209,6 +1213,7 @@ FILE
 
 cat > src/main/java/dev/hexven/mixin/GameRendererMixin.java <<'FILE'
 package dev.hexven.mixin;
+import dev.hexven.state.GameRendererState;
 import net.minecraft.client.render.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
